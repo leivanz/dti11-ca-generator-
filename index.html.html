@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Certificate of Appearance (CA) Generator — A5 Landscape</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2pdf.js for direct high-DPI client-side PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- Google Identity Services (GIS) for optional direct browser OAuth 2.0 -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <!-- Dynamic @page print rule updated when switching between A5 Landscape and 2-Up A4 Portrait -->
+  <style id="dynamic-page-style">
+    @page {
+      size: 210mm 148mm;
+      margin: 0;
+    }
+  </style>
+
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    /* Official Certificate Typography (Arial) */
+    .ca-sheet {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #000000;
+      background-color: #ffffff;
+      box-sizing: border-box;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Single A5 Landscape Certificate: 210mm x 148mm */
+    .ca-page-a5-landscape {
+      width: 210mm;
+      height: 148mm;
+      padding: 8mm 14mm 7mm 14mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* 2-Up Cut-Ready A4 Portrait Sheet: 210mm x 297mm (Two stacked 210mm x 148mm A5 Landscape certificates) */
+    .ca-page-a4-twoup {
+      width: 210mm;
+      height: 297mm;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-color: #ffffff;
+    }
+
+    .ca-twoup-slot {
+      width: 210mm;
+      height: 148mm;
+      padding: 8mm 14mm 7mm 14mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+
+    /* Scissor Cut Line between stacked A5 Landscape certificates on A4 Portrait */
+    .ca-cut-divider {
+      width: 100%;
+      height: 1mm;
+      border-top: 1px dashed #64748b;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ca-cut-label {
+      background: #ffffff;
+      padding: 0 8px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 7.5pt;
+      color: #64748b;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* Official Amenities Table Styling */
+    .ca-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .ca-table th,
+    .ca-table td {
+      border: 1px solid #000000;
+      text-align: center;
+      vertical-align: middle;
+      padding: 2.5px 4px;
+      line-height: 1.15;
+    }
+
+    .ca-table th {
+      font-weight: 700;
+      font-size: 8.5pt;
+      background-color: #ffffff;
+    }
+
+    .ca-table td {
+      font-size: 8.5pt;
+      height: 19px;
+    }
+
+    /* Custom Scrollbars for Editor & Preview Pane */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Print Media Overrides: Hide all UI controls and print exact millimeter sheet */
+    @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #preview-scroll-container {
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        display: block !important;
+      }
+
+      #zoom-wrapper {
+        transform: none !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+
+      #certificate-document {
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+
+      .letterhead-guide-box {
+        border-color: transparent !important;
+        color: transparent !important;
+      }
+    }
+
+    /* Official Google Sheet Header & Signature Styling */
+    .ca-header-band {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 16mm;
+      margin-bottom: 1.5mm;
+    }
+
+    .ca-signature-block {
+      position: relative;
+      text-align: center;
+      min-width: 62mm;
+      padding-top: 7mm;
+    }
+
+    .ca-signature-svg {
+      position: absolute;
+      top: -2mm;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 46mm;
+      height: 15mm;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+  <!-- Top Centered Navigation Header -->
+  <header class="no-print bg-white border-b border-slate-200 px-4 py-3.5 flex items-center justify-center shrink-0 z-20 shadow-xs">
+    <div class="flex flex-col sm:flex-row items-center justify-center text-center sm:text-left gap-2.5 sm:gap-3">
+      <div class="w-9 h-9 rounded-xl bg-blue-700 text-white flex items-center justify-center shadow-xs shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+          DTI 11 Year-End Assessment &amp; Annual Regional Assembly 2026
+        </h1>
+        <p class="text-xs text-slate-500">
+          Certificate of Appearance &amp; Attendance Registration
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Centered Registration Workspace -->
+  <main class="flex-1 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+
+    <!-- Centered Participant Form Card -->
+    <div class="no-print w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
+
+      <!-- Participant Inputs: Full Name, Office, and Email Address -->
+      <section class="space-y-4">
+        <div class="border-b border-slate-100 pb-2.5">
+          <h2 class="text-base font-bold text-slate-800">Participant Details</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Enter your details to log attendance and generate your Certificate of Appearance PDF.
+          </p>
+        </div>
+
+        <!-- Full Name Input -->
+        <div>
+          <label for="input-fullname" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Full Name <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="input-fullname"
+            placeholder="Enter full name..."
+            oninput="updateField('fullName', this.value)"
+            class="w-full h-11 px-3.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+          />
+        </div>
+
+        <!-- Office / Agency Dropdown -->
+        <div>
+          <label for="input-office" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Office / Agency <span class="text-rose-500">*</span>
+          </label>
+          <div class="relative">
+            <select
+              id="input-office"
+              onchange="updateField('office', this.value)"
+              class="w-full h-11 pl-3.5 pr-10 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl shadow-2xs appearance-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition cursor-pointer"
+            >
+              <option value="DTI 11 Regional Office" selected>DTI 11 Regional Office</option>
+              <option value="DTI 11 - DCFO">DTI 11 - DCFO</option>
+              <option value="DTI 11 - DSPO">DTI 11 - DSPO</option>
+              <option value="DTI 11 - DNPO">DTI 11 - DNPO</option>
+              <option value="DTI 11 - DDOPO">DTI 11 - DDOPO</option>
+              <option value="DTI 11 - DOPO">DTI 11 - DOPO</option>
+              <option value="DTI 11 - DOPMO">DTI 11 - DOPMO</option>
+              <option value="DTI 11 - RAPID RCU">DTI 11 - RAPID RCU</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-500">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Email Address Input -->
+        <div>
+          <label for="input-email" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Email Address <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="email"
+            id="input-email"
+            placeholder="Enter email address..."
+            oninput="updateField('email', this.value)"
+            class="w-full h-11 px-3.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+          />
+        </div>
+
+        <!-- Submit Action -->
+        <div class="pt-2">
+          <button
+            type="button"
+            id="btn-sidebar-submit"
+            onclick="recordAndSaveToDrive()"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span id="btn-sidebar-submit-label">Submit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Offscreen Certificate Render Container (Required for html2pdf.js generation) -->
+    <div style="position: fixed; left: -9999px; top: 0; pointer-events: none;" aria-hidden="true">
+      <div id="zoom-wrapper">
+        <div id="certificate-document" class="ca-sheet ca-page-a5-landscape">
+          <!-- Dynamically populated certificate layout -->
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Non-blocking Toast Notification -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * Built-in Google Apps Script Web App URL & Target IDs
+     */
+    const BUILTIN_GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxph-t3_7VVRSYfslWMKS5eDYfL6djCK9A4uBDCNNrPDp_jtZak8er5vnPgWLCgSD9NsA/exec';
+
+    const GOOGLE_TARGETS = {
+      sheetId: '16YYCH-dKYN--A9VoOoeJhoMgjWozrdbFq9Eq9a33qmM',
+      sheetTabName: 'Sheet1',
+      driveFolderId: '17prBTcjOaV2SpHFj4BK2sLzbzwJifybT'
+    };
+
+    /**
+     * Fixed Official Certificate Constants (DTI 11 Regional Assembly 2026)
+     */
+    const FIXED_CERT = {
+      date1: 'December 18, 2026',
+      date2: 'December 18, 2026',
+      activity: 'DTI 11 Year-End Assessment and Annual Regional Assembly 2026',
+      location: 'Grand Regal Hotel, Davao City',
+      issuance: 'Issued this 18th day of December 2026, Davao City.',
+      signatoryName: 'ROSELLE D. DIEZ',
+      signatoryTitle: 'CAO - FAD',
+      amenities: [
+        { date: 'December 18, 2026', breakfast: false, lunch: true, dinner: true, accommodation: false },
+        { date: 'N/A', breakfast: false, lunch: false, dinner: false, accommodation: false }
+      ]
+    };
+
+    /**
+     * Application State (Set headerLogoDataUrl / signatureDataUrl when ready)
+     */
+    const state = {
+      fullName: '',
+      office: 'DTI 11 Regional Office',
+      email: '',
+      headerLogoDataUrl: '',
+      signatureDataUrl: ''
+    };
+
+    /**
+     * Updates a form field in state and refreshes the offscreen certificate
+     */
+    function updateField(field, value) {
+      state[field] = value;
+      renderDocument();
+    }
+
+    /**
+     * Extracts surname fallback if email is ever omitted
+     */
+    function extractLastName(fullName) {
+      const cleaned = String(fullName || '').trim();
+      if (!cleaned) return '';
+      if (cleaned.includes(',')) {
+        return cleaned.split(',')[0].trim();
+      }
+      const suffixes = new Set(['JR', 'JR.', 'SR', 'SR.', 'II', 'III', 'IV', 'V']);
+      const compoundPrefixes = new Set(['DE', 'DEL', 'DELA', 'DELOS', 'SAN', 'SANTA', 'STO', 'STO.']);
+      const parts = cleaned.split(/\s+/);
+      while (parts.length > 1 && suffixes.has(parts[parts.length - 1].toUpperCase())) {
+        parts.pop();
+      }
+      if (parts.length >= 2 && compoundPrefixes.has(parts[parts.length - 2].toUpperCase())) {
+        return `${parts[parts.length - 2]} ${parts[parts.length - 1]}`;
+      }
+      return parts[parts.length - 1];
+    }
+
+    /**
+     * Escapes HTML special characters safely
+     */
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Displays a non-blocking toast message
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-emerald-800 text-white border-emerald-700',
+        warning: 'bg-amber-800 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-medium leading-relaxed transition-opacity duration-300 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    /**
+     * Builds the target PDF filename formatted as "<email>.pdf"
+     */
+    function buildTargetPdfFilename() {
+      const cleanEmail = String(state.email || '').replace(/[\\/:*?"<>|]/g, '').trim();
+      if (cleanEmail) {
+        return `${cleanEmail}.pdf`;
+      }
+      const lastName = extractLastName(state.fullName).replace(/[\\/:*?"<>|]/g, '').trim() || 'Participant';
+      const office = String(state.office || 'DTI Region 11').replace(/[\\/:*?"<>|]/g, '').trim() || 'Office';
+      return `${lastName} - ${office}.pdf`;
+    }
+
+    /**
+     * Renders the top DTI logo placeholder + R11-FM-HR-005 document control box
+     */
+    function buildSheetHeaderHtml() {
+      const logoContent = state.headerLogoDataUrl
+        ? `<img src="${escapeHtml(state.headerLogoDataUrl)}" alt="DTI Logo" style="max-height: 15mm; width: auto; object-fit: contain;" />`
+        : `<div class="letterhead-guide-box" style="border: 1px dashed #94a3b8; color: #64748b; font-size: 7.5pt; padding: 3mm 8mm; border-radius: 4px; text-align: center;">[ DTI LOGO PLACEHOLDER ]</div>`;
+
+      return `
+        <div class="ca-header-band">
+          <div style="width: 34mm;"></div>
+          <div style="flex: 1; display: flex; justify-content: center; align-items: center;">
+            ${logoContent}
+          </div>
+          <div style="width: 34mm; border: 1px solid #0284c7; padding: 1.5mm 2mm; font-size: 6.8pt; line-height: 1.25; color: #0f172a; font-style: italic;">
+            <div>R11-FM-HR-005</div>
+            <div>Issue 03</div>
+            <div>2022-Sep-07</div>
+            <div>Revision &nbsp;03</div>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Renders the signature placeholder/image above ROSELLE D. DIEZ
+     */
+    function buildSignatureHtml() {
+      const sigOverlay = state.signatureDataUrl
+        ? `<img src="${escapeHtml(state.signatureDataUrl)}" alt="Signature" class="ca-signature-svg" style="object-fit: contain;" />`
+        : `<div class="letterhead-guide-box ca-signature-svg" style="display: flex; align-items: center; justify-content: center; border: 1px dashed #94a3b8; color: #64748b; font-size: 6.5pt; border-radius: 4px;">[ E-SIGNATURE PLACEHOLDER ]</div>`;
+
+      return `
+        <div class="ca-signature-block">
+          ${sigOverlay}
+          <div style="font-weight: 700; font-size: 9.5pt; text-decoration: underline; letter-spacing: 0.02em;">
+            ${escapeHtml(FIXED_CERT.signatoryName)}
+          </div>
+          <div style="font-size: 8.5pt; margin-top: 1px;">
+            ${escapeHtml(FIXED_CERT.signatoryTitle)}
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Renders a centered checkbox mark inside the amenities table
+     */
+    function renderCheckboxCell(checked) {
+      return checked
+        ? `<span style="display: inline-block; width: 11px; height: 11px; border: 1px solid #000; font-size: 8.5pt; line-height: 10px; font-weight: 700;">&#10003;</span>`
+        : `<span style="display: inline-block; width: 11px; height: 11px; border: 1px solid #000;"></span>`;
+    }
+
+    /**
+     * Builds the complete Certificate of Appearance HTML matching the official Google Sheet layout
+     */
+    function buildCertificateInnerHtml() {
+      const displayName = state.fullName.trim().toUpperCase();
+      const displayOffice = state.office.trim();
+
+      const amenityRowsHtml = FIXED_CERT.amenities
+        .map(
+          (row) => `
+            <tr>
+              <td>${escapeHtml(row.date)}</td>
+              <td>${renderCheckboxCell(row.breakfast)}</td>
+              <td>${renderCheckboxCell(row.lunch)}</td>
+              <td>${renderCheckboxCell(row.dinner)}</td>
+              <td>${renderCheckboxCell(row.accommodation)}</td>
+            </tr>
+          `
+        )
+        .join('');
+
+      return `
+        <div>
+          ${buildSheetHeaderHtml()}
+
+          <!-- Document Title -->
+          <div style="text-align: center; font-weight: 700; font-size: 13pt; letter-spacing: 0.04em; margin-top: 1mm; margin-bottom: 2mm;">
+            CERTIFICATE OF APPEARANCE
+          </div>
+
+          <!-- Date 1 (Top Right) -->
+          <div style="display: flex; justify-content: flex-end; margin-bottom: 2.5mm;">
+            <div style="text-align: center; min-width: 44mm;">
+              <div style="font-size: 9pt; font-weight: 700; border-bottom: 1px solid #000; padding-bottom: 1px;">
+                ${escapeHtml(FIXED_CERT.date1)}
+              </div>
+              <div style="font-size: 7.5pt; margin-top: 1px;">Date</div>
+            </div>
+          </div>
+
+          <!-- Salutation -->
+          <div style="font-size: 9pt; font-weight: 700; margin-bottom: 2.5mm;">
+            TO WHOM IT MAY CONCERN:
+          </div>
+
+          <!-- Certification Body Paragraph -->
+          <div style="font-size: 9pt; line-height: 1.55; text-align: justify;">
+            <span style="display: inline-block; width: 10mm;"></span>This is to certify that Mr./Ms.
+            <span style="display: inline-block; min-width: 62mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
+              ${displayName ? escapeHtml(displayName) : '&nbsp;'}
+            </span>
+            of
+            <span style="display: inline-block; min-width: 40mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
+              ${displayOffice ? escapeHtml(displayOffice) : '&nbsp;'}
+            </span>
+            was present during the
+            <span style="display: inline-block; min-width: 112mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
+              ${escapeHtml(FIXED_CERT.activity)}
+            </span>
+            held on
+            <span style="display: inline-block; min-width: 42mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
+              ${escapeHtml(FIXED_CERT.date2)}
+            </span>
+            at
+            <span style="display: inline-block; min-width: 68mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
+              ${escapeHtml(FIXED_CERT.location)}
+            </span>.
+          </div>
+
+          <!-- Amenities Intro -->
+          <div style="font-size: 8.5pt; margin-top: 2.5mm; margin-bottom: 1.5mm;">
+            <span style="display: inline-block; width: 10mm;"></span>Further, this is to certify that we have provided the following during his/her participation to the aforementioned activity:
+          </div>
+
+          <!-- Provided Amenities Table -->
+          <table class="ca-table">
+            <thead>
+              <tr>
+                <th style="width: 28%;">Date</th>
+                <th style="width: 17%;">Breakfast</th>
+                <th style="width: 17%;">Lunch</th>
+                <th style="width: 17%;">Dinner</th>
+                <th style="width: 21%;">Accommodation</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${amenityRowsHtml}
+            </tbody>
+          </table>
+
+          <!-- Instruction Note -->
+          <div style="font-size: 7pt; font-style: italic; margin-top: 1mm;">
+            Instruction: Please check the box, as applicable. Kindly put &ldquo;N/A&rdquo; or &ldquo;not applicable&rdquo; on the date column if not applicable.
+          </div>
+
+          <!-- Legal Purpose & Issuance Clauses -->
+          <div style="font-size: 8.5pt; margin-top: 2.5mm;">
+            <span style="display: inline-block; width: 10mm;"></span>This Certification is issued for whatever legal purpose it may serve.
+          </div>
+          <div style="font-size: 8.5pt; margin-top: 1.5mm;">
+            <span style="display: inline-block; width: 10mm;"></span>${escapeHtml(FIXED_CERT.issuance)}
+          </div>
+        </div>
+
+        <!-- Signatory Block (Bottom Right) -->
+        <div style="display: flex; justify-content: flex-end; margin-top: 1mm;">
+          ${buildSignatureHtml()}
+        </div>
+      `;
+    }
+
+    /**
+     * Renders the certificate offscreen in A5 Landscape for PDF generation
+     */
+    function renderDocument() {
+      const docEl = document.getElementById('certificate-document');
+      if (!docEl) return;
+      docEl.className = 'ca-sheet ca-page-a5-landscape';
+      docEl.innerHTML = buildCertificateInnerHtml();
+    }
+
+    /**
+     * Generates a high-DPI A5 Landscape PDF (210mm x 148mm) and returns clean Base64 payload
+     */
+    async function generateCertificatePdfPayload() {
+      renderDocument();
+      const element = document.getElementById('certificate-document');
+      const fileName = buildTargetPdfFilename();
+
+      const opt = {
+        margin: 0,
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          letterRendering: true,
+          backgroundColor: '#ffffff'
+        },
+        jsPDF: {
+          unit: 'mm',
+          format: [210, 148],
+          orientation: 'landscape'
+        }
+      };
+
+      const pdfDataUri = await html2pdf().set(opt).from(element).outputPdf('datauristring');
+      const pdfBase64Clean = pdfDataUri.includes(',') ? pdfDataUri.split(',').pop() : pdfDataUri;
+      return { fileName, pdfBase64Clean };
+    }
+
+    /**
+     * Toggles button loading states during submission
+     */
+    function setSubmittingState(isSubmitting) {
+      const sideBtn = document.getElementById('btn-sidebar-submit');
+      const sideLabel = document.getElementById('btn-sidebar-submit-label');
+
+      if (sideBtn) sideBtn.disabled = isSubmitting;
+      if (sideLabel) sideLabel.textContent = isSubmitting ? 'Submitting...' : 'Submit';
+    }
+
+    /**
+     * Validates inputs, generates the A5 Landscape PDF, logs record + email to Google Sheets, and saves PDF to Drive
+     */
+    async function recordAndSaveToDrive() {
+      const fullName = state.fullName.trim();
+      const office = state.office.trim();
+      const email = state.email.trim();
+
+      if (!fullName) {
+        showToast('Please enter your Full Name before saving.', 'warning');
+        document.getElementById('input-fullname')?.focus();
+        return;
+      }
+
+      if (!office) {
+        showToast('Please enter your Office / Agency before saving.', 'warning');
+        document.getElementById('input-office')?.focus();
+        return;
+      }
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showToast('Please enter a valid Email Address before saving.', 'warning');
+        document.getElementById('input-email')?.focus();
+        return;
+      }
+
+      setSubmittingState(true);
+      showToast('Generating Certificate of Appearance PDF and saving record...', 'info');
+
+      try {
+        const { fileName, pdfBase64Clean } = await generateCertificatePdfPayload();
+        const timestamp = new Date().toISOString();
+
+        const payload = {
+          sheetId: GOOGLE_TARGETS.sheetId,
+          sheetTabName: GOOGLE_TARGETS.sheetTabName,
+          driveFolderId: GOOGLE_TARGETS.driveFolderId,
+          timestamp: timestamp,
+          fullName: fullName.toUpperCase(),
+          office: office,
+          email: email,
+          fileName: fileName,
+          pdfBase64: pdfBase64Clean,
+          rowValues: [timestamp, fullName.toUpperCase(), office, email, fileName]
+        };
+
+        try {
+          const response = await fetch(BUILTIN_GAS_WEBAPP_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+
+          const result = await response.json();
+          if (result && result.status === 'error') {
+            throw new Error(result.message || 'Apps Script returned an error.');
+          }
+        } catch (corsOrNetworkErr) {
+          if (corsOrNetworkErr && corsOrNetworkErr.message && corsOrNetworkErr.message.startsWith('Apps Script')) {
+            throw corsOrNetworkErr;
+          }
+          // Fallback for sandboxed/cross-origin redirect responses
+          await fetch(BUILTIN_GAS_WEBAPP_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+        }
+
+        showToast(`Saved "${fileName}" to Drive and logged attendance for ${fullName.toUpperCase()}!`, 'success');
+
+        // Reset Full Name and Email for next participant while keeping Office default
+        state.fullName = '';
+        state.email = '';
+        const nameInput = document.getElementById('input-fullname');
+        const emailInput = document.getElementById('input-email');
+        if (nameInput) nameInput.value = '';
+        if (emailInput) emailInput.value = '';
+        renderDocument();
+      } catch (err) {
+        console.error('Record & Save Error:', err);
+        showToast(`Failed to save record: ${err.message || err}`, 'warning');
+      } finally {
+        setSubmittingState(false);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderDocument();
+    });
+  </script>
+</body>
+</html>
