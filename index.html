@@ -320,35 +320,26 @@
 
   <script>
     /**
-     * Built-in Google Apps Script Web App URL & Target IDs
+     * Asset Paths for Vercel Deployment (Automatically checks /assets/ folder, with built-in DTI vector logo fallback)
      */
-    const BUILTIN_GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxph-t3_7VVRSYfslWMKS5eDYfL6djCK9A4uBDCNNrPDp_jtZak8er5vnPgWLCgSD9NsA/exec';
-
-    const GOOGLE_TARGETS = {
-      sheetId: '16YYCH-dKYN--A9VoOoeJhoMgjWozrdbFq9Eq9a33qmM',
-      sheetTabName: 'Sheet1',
-      driveFolderId: '17prBTcjOaV2SpHFj4BK2sLzbzwJifybT'
-    };
-
-    /**
-     * Fixed Official Certificate Constants (DTI 11 Regional Assembly 2026)
-     */
-    const FIXED_CERT = {
-      date1: 'December 18, 2026',
-      date2: 'December 18, 2026',
-      activity: 'DTI 11 Year-End Assessment and Annual Regional Assembly 2026',
-      location: 'Grand Regal Hotel, Davao City',
-      issuance: 'Issued this 18th day of December 2026, Davao City.',
-      signatoryName: 'ROSELLE D. DIEZ',
-      signatoryTitle: 'CAO - FAD',
-      amenities: [
-        { date: 'December 18, 2026', breakfast: false, lunch: true, dinner: true, accommodation: false },
-        { date: 'N/A', breakfast: false, lunch: false, dinner: false, accommodation: false }
+    const ASSET_PATHS = {
+      headerLogoCandidates: [
+        './assets/dti-logo.png',
+        '/assets/dti-logo.png',
+        './assets/dti-logo.jpg',
+        './assets/dti-logo.jpeg',
+        './assets/DTI_PH-01.png'
+      ],
+      signatureCandidates: [
+        './assets/signature.png',
+        '/assets/signature.png',
+        './assets/signature.jpg',
+        './assets/signature.jpeg'
       ]
     };
 
     /**
-     * Application State (Set headerLogoDataUrl / signatureDataUrl when ready)
+     * Application State
      */
     const state = {
       fullName: '',
@@ -359,90 +350,69 @@
     };
 
     /**
-     * Updates a form field in state and refreshes the offscreen certificate
+     * Built-in Official DTI Philippines Vector Logo (used automatically if /assets/dti-logo.png is not yet uploaded)
      */
-    function updateField(field, value) {
-      state[field] = value;
+    function getBuiltinDtiLogoSvg() {
+      return `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 118" style="height: 15mm; width: auto; display: block;">
+          <circle cx="156" cy="22" r="18" fill="#1d3679"/>
+          <path d="M153 7 L157 7 L158 12 L154 15 L151 12 Z M153 16 L159 17 L162 21 L157 22 L153 19 Z M150 22 L153 24 L148 30 L146 28 Z M155 24 L160 24 L159 29 L155 28 Z M162 23 L167 24 L167 30 L163 29 Z M158 31 L165 31 L166 36 L159 37 L157 34 Z" fill="#facc15"/>
+          <path fill="#1d3679" d="M84 22 H102 V88 H84 V81 C80 86 73 89 65 89 C48 89 37 76 37 59 C37 42 48 29 65 29 C73 29 80 32 84 37 Z M70 44 C61 44 55 50 55 59 C55 68 61 74 70 74 C79 74 84 68 84 59 C84 50 79 44 70 44 Z"/>
+          <path fill="#1d3679" d="M111 19 H129 V31 H141 V45 H129 V67 C129 72 131 74 136 74 H141 V88 H131 C117 88 111 81 111 67 V45 H104 V31 H111 Z"/>
+          <rect x="147" y="45" width="18" height="43" fill="#1d3679"/>
+          <polygon points="37,93 165,93 37,100" fill="#1d3679"/>
+          <polygon points="165,93 165,100 37,100" fill="#e11d24"/>
+          <text x="101" y="113" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11.5" letter-spacing="3.6" fill="#1d3679">PHILIPPINES</text>
+        </svg>
+      `;
+    }
+
+    /**
+     * Preloads local assets into Base64 Data URLs so html2pdf.js embeds them reliably
+     */
+    async function resolveAssetToDataUrl(url) {
+      if (!url || url.startsWith('data:')) return url || '';
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) return '';
+        const blob = await res.blob();
+        if (!blob.type.startsWith('image/')) return '';
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(blob);
+        });
+      } catch (_) {
+        return '';
+      }
+    }
+
+    async function resolveFirstAvailableAsset(candidates) {
+      for (const candidate of candidates) {
+        const dataUrl = await resolveAssetToDataUrl(candidate);
+        if (dataUrl) return dataUrl;
+      }
+      return '';
+    }
+
+    async function preloadAssets() {
+      const [logoData, sigData] = await Promise.all([
+        resolveFirstAvailableAsset(ASSET_PATHS.headerLogoCandidates),
+        resolveFirstAvailableAsset(ASSET_PATHS.signatureCandidates)
+      ]);
+      state.headerLogoDataUrl = logoData;
+      state.signatureDataUrl = sigData;
       renderDocument();
     }
-
+// ... existing code ... -->
     /**
-     * Extracts surname fallback if email is ever omitted
-     */
-    function extractLastName(fullName) {
-      const cleaned = String(fullName || '').trim();
-      if (!cleaned) return '';
-      if (cleaned.includes(',')) {
-        return cleaned.split(',')[0].trim();
-      }
-      const suffixes = new Set(['JR', 'JR.', 'SR', 'SR.', 'II', 'III', 'IV', 'V']);
-      const compoundPrefixes = new Set(['DE', 'DEL', 'DELA', 'DELOS', 'SAN', 'SANTA', 'STO', 'STO.']);
-      const parts = cleaned.split(/\s+/);
-      while (parts.length > 1 && suffixes.has(parts[parts.length - 1].toUpperCase())) {
-        parts.pop();
-      }
-      if (parts.length >= 2 && compoundPrefixes.has(parts[parts.length - 2].toUpperCase())) {
-        return `${parts[parts.length - 2]} ${parts[parts.length - 1]}`;
-      }
-      return parts[parts.length - 1];
-    }
-
-    /**
-     * Escapes HTML special characters safely
-     */
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    /**
-     * Displays a non-blocking toast message
-     */
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      if (!container) return;
-
-      const styles = {
-        success: 'bg-emerald-800 text-white border-emerald-700',
-        warning: 'bg-amber-800 text-white border-amber-700',
-        info: 'bg-slate-900 text-white border-slate-700'
-      };
-
-      const toast = document.createElement('div');
-      toast.className = `pointer-events-auto max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-medium leading-relaxed transition-opacity duration-300 ${styles[type] || styles.info}`;
-      toast.textContent = message;
-      container.appendChild(toast);
-
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-      }, 4000);
-    }
-
-    /**
-     * Builds the target PDF filename formatted as "<email>.pdf"
-     */
-    function buildTargetPdfFilename() {
-      const cleanEmail = String(state.email || '').replace(/[\\/:*?"<>|]/g, '').trim();
-      if (cleanEmail) {
-        return `${cleanEmail}.pdf`;
-      }
-      const lastName = extractLastName(state.fullName).replace(/[\\/:*?"<>|]/g, '').trim() || 'Participant';
-      const office = String(state.office || 'DTI Region 11').replace(/[\\/:*?"<>|]/g, '').trim() || 'Office';
-      return `${lastName} - ${office}.pdf`;
-    }
-
-    /**
-     * Renders the top DTI logo placeholder + R11-FM-HR-005 document control box
+     * Renders the top DTI logo (from /assets/dti-logo.png or built-in vector DTI logo) + R11-FM-HR-005 box
      */
     function buildSheetHeaderHtml() {
       const logoContent = state.headerLogoDataUrl
-        ? `<img src="${escapeHtml(state.headerLogoDataUrl)}" alt="DTI Logo" style="max-height: 15mm; width: auto; object-fit: contain;" />`
-        : `<div class="letterhead-guide-box" style="border: 1px dashed #94a3b8; color: #64748b; font-size: 7.5pt; padding: 3mm 8mm; border-radius: 4px; text-align: center;">[ DTI LOGO PLACEHOLDER ]</div>`;
+        ? `<img src="${escapeHtml(state.headerLogoDataUrl)}" alt="DTI Philippines Logo" style="max-height: 15mm; width: auto; object-fit: contain;" />`
+        : getBuiltinDtiLogoSvg();
 
       return `
         <div class="ca-header-band">
@@ -461,12 +431,12 @@
     }
 
     /**
-     * Renders the signature placeholder/image above ROSELLE D. DIEZ
+     * Renders the signature image above ROSELLE D. DIEZ (if present in /assets/signature.png)
      */
     function buildSignatureHtml() {
       const sigOverlay = state.signatureDataUrl
         ? `<img src="${escapeHtml(state.signatureDataUrl)}" alt="Signature" class="ca-signature-svg" style="object-fit: contain;" />`
-        : `<div class="letterhead-guide-box ca-signature-svg" style="display: flex; align-items: center; justify-content: center; border: 1px dashed #94a3b8; color: #64748b; font-size: 6.5pt; border-radius: 4px;">[ E-SIGNATURE PLACEHOLDER ]</div>`;
+        : '';
 
       return `
         <div class="ca-signature-block">
@@ -480,269 +450,19 @@
         </div>
       `;
     }
-
-    /**
-     * Renders a centered checkbox mark inside the amenities table
-     */
-    function renderCheckboxCell(checked) {
-      return checked
-        ? `<span style="display: inline-block; width: 11px; height: 11px; border: 1px solid #000; font-size: 8.5pt; line-height: 10px; font-weight: 700;">&#10003;</span>`
-        : `<span style="display: inline-block; width: 11px; height: 11px; border: 1px solid #000;"></span>`;
-    }
-
-    /**
-     * Builds the complete Certificate of Appearance HTML matching the official Google Sheet layout
-     */
-    function buildCertificateInnerHtml() {
-      const displayName = state.fullName.trim().toUpperCase();
-      const displayOffice = state.office.trim();
-
-      const amenityRowsHtml = FIXED_CERT.amenities
-        .map(
-          (row) => `
-            <tr>
-              <td>${escapeHtml(row.date)}</td>
-              <td>${renderCheckboxCell(row.breakfast)}</td>
-              <td>${renderCheckboxCell(row.lunch)}</td>
-              <td>${renderCheckboxCell(row.dinner)}</td>
-              <td>${renderCheckboxCell(row.accommodation)}</td>
-            </tr>
-          `
-        )
-        .join('');
-
-      return `
-        <div>
-          ${buildSheetHeaderHtml()}
-
-          <!-- Document Title -->
-          <div style="text-align: center; font-weight: 700; font-size: 13pt; letter-spacing: 0.04em; margin-top: 1mm; margin-bottom: 2mm;">
-            CERTIFICATE OF APPEARANCE
-          </div>
-
-          <!-- Date 1 (Top Right) -->
-          <div style="display: flex; justify-content: flex-end; margin-bottom: 2.5mm;">
-            <div style="text-align: center; min-width: 44mm;">
-              <div style="font-size: 9pt; font-weight: 700; border-bottom: 1px solid #000; padding-bottom: 1px;">
-                ${escapeHtml(FIXED_CERT.date1)}
-              </div>
-              <div style="font-size: 7.5pt; margin-top: 1px;">Date</div>
-            </div>
-          </div>
-
-          <!-- Salutation -->
-          <div style="font-size: 9pt; font-weight: 700; margin-bottom: 2.5mm;">
-            TO WHOM IT MAY CONCERN:
-          </div>
-
-          <!-- Certification Body Paragraph -->
-          <div style="font-size: 9pt; line-height: 1.55; text-align: justify;">
-            <span style="display: inline-block; width: 10mm;"></span>This is to certify that Mr./Ms.
-            <span style="display: inline-block; min-width: 62mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
-              ${displayName ? escapeHtml(displayName) : '&nbsp;'}
-            </span>
-            of
-            <span style="display: inline-block; min-width: 40mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
-              ${displayOffice ? escapeHtml(displayOffice) : '&nbsp;'}
-            </span>
-            was present during the
-            <span style="display: inline-block; min-width: 112mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
-              ${escapeHtml(FIXED_CERT.activity)}
-            </span>
-            held on
-            <span style="display: inline-block; min-width: 42mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
-              ${escapeHtml(FIXED_CERT.date2)}
-            </span>
-            at
-            <span style="display: inline-block; min-width: 68mm; border-bottom: 1px solid #000; text-align: center; font-weight: 700; padding: 0 4px;">
-              ${escapeHtml(FIXED_CERT.location)}
-            </span>.
-          </div>
-
-          <!-- Amenities Intro -->
-          <div style="font-size: 8.5pt; margin-top: 2.5mm; margin-bottom: 1.5mm;">
-            <span style="display: inline-block; width: 10mm;"></span>Further, this is to certify that we have provided the following during his/her participation to the aforementioned activity:
-          </div>
-
-          <!-- Provided Amenities Table -->
-          <table class="ca-table">
-            <thead>
-              <tr>
-                <th style="width: 28%;">Date</th>
-                <th style="width: 17%;">Breakfast</th>
-                <th style="width: 17%;">Lunch</th>
-                <th style="width: 17%;">Dinner</th>
-                <th style="width: 21%;">Accommodation</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${amenityRowsHtml}
-            </tbody>
-          </table>
-
-          <!-- Instruction Note -->
-          <div style="font-size: 7pt; font-style: italic; margin-top: 1mm;">
-            Instruction: Please check the box, as applicable. Kindly put &ldquo;N/A&rdquo; or &ldquo;not applicable&rdquo; on the date column if not applicable.
-          </div>
-
-          <!-- Legal Purpose & Issuance Clauses -->
-          <div style="font-size: 8.5pt; margin-top: 2.5mm;">
-            <span style="display: inline-block; width: 10mm;"></span>This Certification is issued for whatever legal purpose it may serve.
-          </div>
-          <div style="font-size: 8.5pt; margin-top: 1.5mm;">
-            <span style="display: inline-block; width: 10mm;"></span>${escapeHtml(FIXED_CERT.issuance)}
-          </div>
-        </div>
-
-        <!-- Signatory Block (Bottom Right) -->
-        <div style="display: flex; justify-content: flex-end; margin-top: 1mm;">
-          ${buildSignatureHtml()}
-        </div>
-      `;
-    }
-
-    /**
-     * Renders the certificate offscreen in A5 Landscape for PDF generation
-     */
-    function renderDocument() {
-      const docEl = document.getElementById('certificate-document');
-      if (!docEl) return;
-      docEl.className = 'ca-sheet ca-page-a5-landscape';
-      docEl.innerHTML = buildCertificateInnerHtml();
-    }
-
+// ... existing code ... -->
     /**
      * Generates a high-DPI A5 Landscape PDF (210mm x 148mm) and returns clean Base64 payload
      */
     async function generateCertificatePdfPayload() {
+      if (!state.headerLogoDataUrl) {
+        state.headerLogoDataUrl = await resolveFirstAvailableAsset(ASSET_PATHS.headerLogoCandidates);
+      }
+      if (!state.signatureDataUrl) {
+        state.signatureDataUrl = await resolveFirstAvailableAsset(ASSET_PATHS.signatureCandidates);
+      }
+
       renderDocument();
-      const element = document.getElementById('certificate-document');
-      const fileName = buildTargetPdfFilename();
-
-      const opt = {
-        margin: 0,
-        filename: fileName,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          letterRendering: true,
-          backgroundColor: '#ffffff'
-        },
-        jsPDF: {
-          unit: 'mm',
-          format: [210, 148],
-          orientation: 'landscape'
-        }
-      };
-
-      const pdfDataUri = await html2pdf().set(opt).from(element).outputPdf('datauristring');
-      const pdfBase64Clean = pdfDataUri.includes(',') ? pdfDataUri.split(',').pop() : pdfDataUri;
-      return { fileName, pdfBase64Clean };
-    }
-
-    /**
-     * Toggles button loading states during submission
-     */
-    function setSubmittingState(isSubmitting) {
-      const sideBtn = document.getElementById('btn-sidebar-submit');
-      const sideLabel = document.getElementById('btn-sidebar-submit-label');
-
-      if (sideBtn) sideBtn.disabled = isSubmitting;
-      if (sideLabel) sideLabel.textContent = isSubmitting ? 'Submitting...' : 'Submit';
-    }
-
-    /**
-     * Validates inputs, generates the A5 Landscape PDF, logs record + email to Google Sheets, and saves PDF to Drive
-     */
-    async function recordAndSaveToDrive() {
-      const fullName = state.fullName.trim();
-      const office = state.office.trim();
-      const email = state.email.trim();
-
-      if (!fullName) {
-        showToast('Please enter your Full Name before saving.', 'warning');
-        document.getElementById('input-fullname')?.focus();
-        return;
-      }
-
-      if (!office) {
-        showToast('Please enter your Office / Agency before saving.', 'warning');
-        document.getElementById('input-office')?.focus();
-        return;
-      }
-
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        showToast('Please enter a valid Email Address before saving.', 'warning');
-        document.getElementById('input-email')?.focus();
-        return;
-      }
-
-      setSubmittingState(true);
-      showToast('Generating Certificate of Appearance PDF and saving record...', 'info');
-
-      try {
-        const { fileName, pdfBase64Clean } = await generateCertificatePdfPayload();
-        const timestamp = new Date().toISOString();
-
-        const payload = {
-          sheetId: GOOGLE_TARGETS.sheetId,
-          sheetTabName: GOOGLE_TARGETS.sheetTabName,
-          driveFolderId: GOOGLE_TARGETS.driveFolderId,
-          timestamp: timestamp,
-          fullName: fullName.toUpperCase(),
-          office: office,
-          email: email,
-          fileName: fileName,
-          pdfBase64: pdfBase64Clean,
-          rowValues: [timestamp, fullName.toUpperCase(), office, email, fileName]
-        };
-
-        try {
-          const response = await fetch(BUILTIN_GAS_WEBAPP_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload)
-          });
-
-          const result = await response.json();
-          if (result && result.status === 'error') {
-            throw new Error(result.message || 'Apps Script returned an error.');
-          }
-        } catch (corsOrNetworkErr) {
-          if (corsOrNetworkErr && corsOrNetworkErr.message && corsOrNetworkErr.message.startsWith('Apps Script')) {
-            throw corsOrNetworkErr;
-          }
-          // Fallback for sandboxed/cross-origin redirect responses
-          await fetch(BUILTIN_GAS_WEBAPP_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload)
-          });
-        }
-
-        showToast(`Saved "${fileName}" to Drive and logged attendance for ${fullName.toUpperCase()}!`, 'success');
-
-        // Reset Full Name and Email for next participant while keeping Office default
-        state.fullName = '';
-        state.email = '';
-        const nameInput = document.getElementById('input-fullname');
-        const emailInput = document.getElementById('input-email');
-        if (nameInput) nameInput.value = '';
-        if (emailInput) emailInput.value = '';
-        renderDocument();
-      } catch (err) {
-        console.error('Record & Save Error:', err);
-        showToast(`Failed to save record: ${err.message || err}`, 'warning');
-      } finally {
-        setSubmittingState(false);
-      }
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      renderDocument();
-    });
-  </script>
-</body>
-</html>
+      // Wait two animation frames so the offscreen DOM paints the embedded images
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+// ... existing code ... -->
