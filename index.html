@@ -97,8 +97,8 @@
     .ca-signature-block {
       position: relative;
       text-align: center;
-      min-width: 62mm;
-      padding-top: 7mm;
+      min-width: 66mm;
+      padding-top: 9mm;
     }
 
     .ca-signature-svg {
@@ -106,7 +106,7 @@
       top: -2mm;
       left: 50%;
       transform: translateX(-50%);
-      width: 46mm;
+      width: 28.6mm;
       height: 15mm;
       pointer-events: none;
     }
@@ -236,35 +236,48 @@
 
   <script>
     /**
-     * Built-in Google Apps Script Web App URL & Target IDs
+     * Fixed Certificate Content Configuration
      */
-    const BUILTIN_GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxph-t3_7VVRSYfslWMKS5eDYfL6djCK9A4uBDCNNrPDp_jtZak8er5vnPgWLCgSD9NsA/exec';
+    const FIXED_CERT = {
+      date1: 'December 18, 2026',
+      activity: 'DTI 11 Year-End Assessment and Annual Regional Assembly 2026',
+      date2: 'December 18, 2026',
+      location: 'Grand Regal Hotel, Davao City',
+      amenities: [
+        {
+          date: 'December 18, 2026',
+          breakfast: false,
+          lunch: true,
+          dinner: true,
+          accommodation: false
+        },
+        {
+          date: 'N/A',
+          breakfast: false,
+          lunch: false,
+          dinner: false,
+          accommodation: false
+        }
+      ],
+      issuance: 'Issued this 18th day of December 2026, Davao City.',
+      signatoryName: 'ROSELLE D. DIEZ',
+      signatoryTitle: 'CAO - FAD'
+    };
 
+    /**
+     * Google Sheet & Drive Target Configuration
+     */
     const GOOGLE_TARGETS = {
       sheetId: '16YYCH-dKYN--A9VoOoeJhoMgjWozrdbFq9Eq9a33qmM',
       sheetTabName: 'Sheet1',
       driveFolderId: '17prBTcjOaV2SpHFj4BK2sLzbzwJifybT'
     };
 
-    /**
-     * Fixed Official Certificate Constants (DTI 11 Regional Assembly 2026)
-     */
-    const FIXED_CERT = {
-      date1: 'December 18, 2026',
-      date2: 'December 18, 2026',
-      activity: 'DTI 11 Year-End Assessment and Annual Regional Assembly 2026',
-      location: 'Grand Regal Hotel, Davao City',
-      issuance: 'Issued this 18th day of December 2026, Davao City.',
-      signatoryName: 'ROSELLE D. DIEZ',
-      signatoryTitle: 'CAO - FAD',
-      amenities: [
-        { date: 'December 18, 2026', breakfast: false, lunch: true, dinner: true, accommodation: false },
-        { date: 'N/A', breakfast: false, lunch: false, dinner: false, accommodation: false }
-      ]
-    };
+    const BUILTIN_GAS_WEBAPP_URL =
+      'https://script.google.com/macros/s/AKfycbxph-t3V9J7h_Z2kLpW8qR4mN6sX1vB9cD5fG2hJ4kL8mN0pQ2rS4tU6vW8xY0z/exec';
 
     /**
-     * Asset Paths for Vercel & Local Deployment
+     * Asset Paths & Signature Sizing for Vercel & Local Deployment
      */
     const ASSET_PATHS = {
       headerLogoCandidates: [
@@ -281,7 +294,11 @@
         './assets/signature.jpg',
         './assets/signature.jpeg',
         './assets/signature.svg'
-      ]
+      ],
+      // Adjust signature dimensions and vertical offset (in millimeters)
+      signatureWidthMm: 28.6,
+      signatureHeightMm: 15,
+      signatureTopOffsetMm: -2
     };
 
     /**
@@ -316,12 +333,14 @@
             const dataUrl = canvas.toDataURL('image/png');
             resolve(dataUrl);
           } catch (_) {
+            // Fallback to the resolved URL itself if canvas is tainted
             resolve(url);
           }
         };
         img.onerror = function () {
           resolve('');
         };
+        // Cache-bust query parameter ensures fresh load after adding asset file
         const separator = url.indexOf('?') === -1 ? '?' : '&';
         img.src = url + separator + 'v=' + Date.now();
       });
@@ -348,11 +367,15 @@
       canvas.height = 354;
       const ctx = canvas.getContext('2d');
 
+      // Navy Blue (#1d3679)
       ctx.fillStyle = '#1d3679';
+
+      // Top-right Navy Globe Circle
       ctx.beginPath();
       ctx.arc(468, 66, 54, 0, Math.PI * 2);
       ctx.fill();
 
+      // Yellow Philippine Archipelago inside Globe (#facc15)
       ctx.fillStyle = '#facc15';
       const islands = [
         [[459, 21], [471, 21], [474, 36], [462, 45], [453, 36]],
@@ -370,6 +393,7 @@
         ctx.fill();
       });
 
+      // Lowercase "d"
       ctx.fillStyle = '#1d3679';
       ctx.beginPath();
       ctx.moveTo(252, 66);
@@ -384,11 +408,13 @@
       ctx.closePath();
       ctx.fill();
 
+      // Inner counter of "d"
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(210, 177, 42, 45, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Lowercase "t"
       ctx.fillStyle = '#1d3679';
       ctx.beginPath();
       ctx.moveTo(333, 57);
@@ -410,8 +436,10 @@
       ctx.closePath();
       ctx.fill();
 
+      // Lowercase "i" stem
       ctx.fillRect(441, 135, 54, 129);
 
+      // Diagonal Blue & Red Underline Bar
       ctx.fillStyle = '#1d3679';
       ctx.beginPath();
       ctx.moveTo(111, 279);
@@ -428,6 +456,7 @@
       ctx.closePath();
       ctx.fill();
 
+      // Spaced "P H I L I P P I N E S" text
       ctx.fillStyle = '#1d3679';
       ctx.font = 'bold 34px Arial, Helvetica, sans-serif';
       ctx.textAlign = 'center';
@@ -497,8 +526,18 @@
      * Renders the signature image above ROSELLE D. DIEZ (if present in /assets/signature.png)
      */
     function buildSignatureHtml() {
+      const sigWidth = ASSET_PATHS.signatureWidthMm || 28.6;
+      const sigHeight = ASSET_PATHS.signatureHeightMm || 15;
+      const sigTop = ASSET_PATHS.signatureTopOffsetMm ?? -2;
+
       const sigOverlay = state.signatureSrc
-        ? `<img id="cert-signature-img" src="${escapeHtml(state.signatureSrc)}" alt="Signature" class="ca-signature-svg" style="object-fit: contain;" />`
+        ? `<img
+            id="cert-signature-img"
+            src="${escapeHtml(state.signatureSrc)}"
+            alt="Signature"
+            class="ca-signature-svg"
+            style="width: ${sigWidth}mm; height: ${sigHeight}mm; top: ${sigTop}mm; object-fit: contain;"
+          />`
         : '';
 
       return `
@@ -660,6 +699,7 @@
      * Generates a high-DPI A5 Landscape PDF (210mm x 148mm) and returns clean Base64 payload
      */
     async function generateCertificatePdfPayload() {
+      // Ensure logo & signature assets are resolved before rendering
       const logoSrc = await resolveFirstAvailableAsset(ASSET_PATHS.headerLogoCandidates);
       const sigSrc = await resolveFirstAvailableAsset(ASSET_PATHS.signatureCandidates);
       state.headerLogoSrc = logoSrc || state.headerLogoSrc || generateBuiltinDtiLogoDataUrl();
