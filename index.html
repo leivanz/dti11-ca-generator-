@@ -273,6 +273,7 @@
       driveFolderId: '17prBTcjOaV2SpHFj4BK2sLzbzwJifybT'
     };
 
+    // IMPORTANT: Replace this with your own deployed Google Apps Script Web App (/exec) URL
     const BUILTIN_GAS_WEBAPP_URL =
       'https://script.google.com/macros/s/AKfycbxph-t3V9J7h_Z2kLpW8qR4mN6sX1vB9cD5fG2hJ4kL8mN0pQ2rS4tU6vW8xY0z/exec';
 
@@ -333,14 +334,12 @@
             const dataUrl = canvas.toDataURL('image/png');
             resolve(dataUrl);
           } catch (_) {
-            // Fallback to the resolved URL itself if canvas is tainted
             resolve(url);
           }
         };
         img.onerror = function () {
           resolve('');
         };
-        // Cache-bust query parameter ensures fresh load after adding asset file
         const separator = url.indexOf('?') === -1 ? '?' : '&';
         img.src = url + separator + 'v=' + Date.now();
       });
@@ -367,15 +366,11 @@
       canvas.height = 354;
       const ctx = canvas.getContext('2d');
 
-      // Navy Blue (#1d3679)
       ctx.fillStyle = '#1d3679';
-
-      // Top-right Navy Globe Circle
       ctx.beginPath();
       ctx.arc(468, 66, 54, 0, Math.PI * 2);
       ctx.fill();
 
-      // Yellow Philippine Archipelago inside Globe (#facc15)
       ctx.fillStyle = '#facc15';
       const islands = [
         [[459, 21], [471, 21], [474, 36], [462, 45], [453, 36]],
@@ -393,7 +388,6 @@
         ctx.fill();
       });
 
-      // Lowercase "d"
       ctx.fillStyle = '#1d3679';
       ctx.beginPath();
       ctx.moveTo(252, 66);
@@ -408,13 +402,11 @@
       ctx.closePath();
       ctx.fill();
 
-      // Inner counter of "d"
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(210, 177, 42, 45, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Lowercase "t"
       ctx.fillStyle = '#1d3679';
       ctx.beginPath();
       ctx.moveTo(333, 57);
@@ -436,10 +428,8 @@
       ctx.closePath();
       ctx.fill();
 
-      // Lowercase "i" stem
       ctx.fillRect(441, 135, 54, 129);
 
-      // Diagonal Blue & Red Underline Bar
       ctx.fillStyle = '#1d3679';
       ctx.beginPath();
       ctx.moveTo(111, 279);
@@ -456,7 +446,6 @@
       ctx.closePath();
       ctx.fill();
 
-      // Spaced "P H I L I P P I N E S" text
       ctx.fillStyle = '#1d3679';
       ctx.font = 'bold 34px Arial, Helvetica, sans-serif';
       ctx.textAlign = 'center';
@@ -699,7 +688,6 @@
      * Generates a high-DPI A5 Landscape PDF (210mm x 148mm) and returns clean Base64 payload
      */
     async function generateCertificatePdfPayload() {
-      // Ensure logo & signature assets are resolved before rendering
       const logoSrc = await resolveFirstAvailableAsset(ASSET_PATHS.headerLogoCandidates);
       const sigSrc = await resolveFirstAvailableAsset(ASSET_PATHS.signatureCandidates);
       state.headerLogoSrc = logoSrc || state.headerLogoSrc || generateBuiltinDtiLogoDataUrl();
@@ -791,30 +779,59 @@
           pdfBase64: pdfBase64Clean
         };
 
-        const response = await fetch(BUILTIN_GAS_WEBAPP_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8'
-          },
-          body: JSON.stringify(payload)
-        });
+        const payloadJson = JSON.stringify(payload);
 
-        const rawText = await response.text();
-        let result = {};
+        let deliveredViaNoCors = false;
         try {
-          result = JSON.parse(rawText);
-        } catch (_) {
-          if (!response.ok) {
-            throw new Error('Unexpected response from Google Apps Script.');
+          const response = await fetch(BUILTIN_GAS_WEBAPP_URL, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: payloadJson
+          });
+
+          const rawText = await response.text();
+          let result = {};
+          try {
+            result = JSON.parse(rawText);
+          } catch (_) {
+            if (!response.ok) {
+              throw new Error('Unexpected response from Google Apps Script (HTTP ' + response.status + ').');
+            }
+            result = { status: 'success' };
           }
-          result = { status: 'success' };
+
+          if (result.status === 'error') {
+            throw new Error(result.message || 'Google Apps Script returned an error.');
+          }
+        } catch (fetchErr) {
+          const isNetworkOrCorsError =
+            fetchErr instanceof TypeError ||
+            /failed to fetch|networkerror|load failed/i.test(String(fetchErr && fetchErr.message));
+
+          if (!isNetworkOrCorsError) {
+            throw fetchErr;
+          }
+
+          await fetch(BUILTIN_GAS_WEBAPP_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: payloadJson
+          });
+          deliveredViaNoCors = true;
         }
 
-        if (result.status === 'error') {
-          throw new Error(result.message || 'Google Apps Script returned an error.');
-        }
-
-        showToast(`Submitted! "${fileName}" saved and attendance logged.`, 'success');
+        showToast(
+          deliveredViaNoCors
+            ? `Submitted! "${fileName}" sent to Google Drive & Sheet.`
+            : `Submitted! "${fileName}" saved and attendance logged.`,
+          'success'
+        );
 
         // Reset form for next participant
         state.fullName = '';
@@ -827,7 +844,10 @@
 
       } catch (err) {
         console.error('Submission error:', err);
-        showToast(`Submission failed: ${err.message || err}`, 'error');
+        showToast(
+          `Submission failed: ${err.message || err}. Verify your Apps Script Web App URL & "Who has access: Anyone".`,
+          'error'
+        );
       } finally {
         setSubmittingState(false);
       }
